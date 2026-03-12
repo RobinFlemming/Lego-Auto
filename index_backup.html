@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Hill Climb RC Pro</title>
+    
+    <style>
+        body { 
+            margin: 0; padding: 0; background-color: #000; 
+            height: 100vh; width: 100vw; overflow: hidden; 
+            font-family: sans-serif; user-select: none; -webkit-user-select: none; 
+            touch-action: none; color: white; 
+        }
+        #video-stream { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            object-fit: cover; z-index: 0; 
+        }
+        
+        #top-bar {
+            position: absolute; top: 0; left: 0; width: 100%; z-index: 20;
+            display: flex; justify-content: space-between; align-items: center;
+            box-sizing: border-box; padding: 15px 20px;
+            padding-top: max(15px, env(safe-area-inset-top)); 
+            background: linear-gradient(to bottom, rgba(0,0,0,0.6), transparent);
+        }
+        
+        .btn { 
+            width: 50px; height: 50px; border-radius: 12px; 
+            background: rgba(40,40,40,0.6); border: 1px solid rgba(255,255,255,0.3); 
+            color: #ddd; font-size: 24px; display: flex; align-items: center; justify-content: center; 
+            cursor: pointer; backdrop-filter: blur(5px);
+        }
+        
+        .info-group { display: flex; gap: 10px; align-items: center; }
+
+        #angle-display {
+            font-size: 20px; font-family: monospace; font-weight: bold;
+            color: rgba(255, 255, 255, 0.9); background: rgba(0,0,0,0.4);
+            padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(5px);
+        }
+
+        #battery-display {
+            font-size: 16px; font-family: monospace; font-weight: bold;
+            color: #0f0; background: rgba(0,0,0,0.4);
+            padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(5px);
+        }
+        .alarm { color: #ff0000 !important; border-color: #ff0000 !important; animation: blinker 1s linear infinite; }
+        @keyframes blinker { 50% { opacity: 0.3; } }
+
+        /* --- STYLISCHE PEDALE --- */
+        #pedal-container { 
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; 
+            z-index: 10; pointer-events: none; 
+            display: flex; justify-content: space-between; align-items: flex-end;
+            padding: 30px; box-sizing: border-box;
+            padding-bottom: max(40px, env(safe-area-inset-bottom));
+        }
+        .pedal-wrapper { 
+            width: 100px; height: 60%; pointer-events: auto; 
+            display: flex; flex-direction: column; justify-content: flex-end; 
+        }
+        .pedal {
+            width: 100%; height: 180px; border-radius: 50px; 
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        /* Bremse (Links) */
+        #brake { border-bottom: 6px solid rgba(255, 68, 68, 0.5); }
+        #brake:active { 
+            transform: scale(0.92) translateY(5px); 
+            background: rgba(255, 68, 68, 0.3);
+            border-color: #ff4444;
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.6);
+        }
+
+        /* Gas (Rechts) */
+        #gas { border-bottom: 6px solid rgba(0, 255, 0, 0.5); }
+        #gas:active { 
+            transform: scale(0.92) translateY(5px); 
+            background: rgba(0, 255, 0, 0.2);
+            border-color: #00ff00;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.5);
+        }
+
+        #settings { 
+            display: none; background: rgba(15, 15, 15, 0.95); padding: 20px; 
+            border: 1px solid #444; position: absolute; top: 80px; left: 20px; 
+            width: 280px; z-index: 100; border-radius: 16px; pointer-events: auto; 
+            box-shadow: 0 10px 40px black;
+        }
+        .s-group { margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 15px; }
+        label { font-size: 14px; color: #aaa; display: flex; justify-content: space-between; margin-bottom: 5px;}
+        input[type=range] { width: 100%; margin: 5px 0 10px 0; accent-color: #888; height: 20px; }
+        #btn-invert { width: 100%; padding: 12px; background: #333; border: 1px solid #555; color: white; font-weight: bold; border-radius: 8px; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <img id="video-stream" src="{{ url_for('video_feed') }}">
+
+    <div id="top-bar">
+        <div style="display:flex; gap: 15px;">
+            <div class="btn" onclick="toggleSettings()">⚙️</div>
+            <div class="btn" style="border-color:cyan; color:cyan;" onclick="initSensors()">P</div>
+            <div class="btn" style="border-color:#ff4444; color:#ff4444;" onclick="confirmShutdown()">🛑</div>
+        </div>
+        
+        <div class="info-group">
+            <div id="battery-display">🔋 --%</div>
+            <div id="angle-display">0°</div>
+        </div>
+    </div>
+
+    <div id="pedal-container">
+        <div class="pedal-wrapper">
+            <div id="brake" class="pedal"
+                 ontouchstart="drive(-100); event.preventDefault()" 
+                 ontouchend="drive(0); event.preventDefault()"
+                 onmousedown="drive(-100)" onmouseup="drive(0)"></div>
+        </div>
+        <div class="pedal-wrapper">
+            <div id="gas" class="pedal"
+                 ontouchstart="drive(100); event.preventDefault()" 
+                 ontouchend="drive(0); event.preventDefault()"
+                 onmousedown="drive(100)" onmouseup="drive(0)"></div>
+        </div>
+    </div>
+
+    <div id="settings">
+        <div class="s-group">
+            <button id="btn-invert" onclick="toggleInvert()">Invertieren: AN</button>
+            <label>Max. Winkel <span class="val"><span id="val_max">60</span>°</span></label>
+            <input type="range" id="slider_max" min="10" max="90" value="60" oninput="sendLenkSettings()">
+            <label>Sensitivität <span class="val"><span id="val_sens">2.0</span>x</span></label>
+            <input type="range" id="slider_sens" min="0.5" max="4.0" step="0.1" value="2.0" oninput="sendLenkSettings()">
+        </div>
+        <div class="s-group">
+            <label style="color:#ff8888">Rot <span class="val" id="val_rot">{{ rot }}</span></label>
+            <input type="range" id="slider_rot" min="0.0" max="5.0" step="0.1" value="{{ rot }}" oninput="sendColorSettings()">
+            <label style="color:#8888ff">Blau <span class="val" id="val_blau">{{ blau }}</span></label>
+            <input type="range" id="slider_blau" min="0.0" max="5.0" step="0.1" value="{{ blau }}" oninput="sendColorSettings()">
+        </div>
+        <div style="text-align:right;">
+            <button onclick="toggleSettings()" style="padding:10px 20px; background:#444; color:white; border:none; border-radius:8px;">OK</button>
+        </div>
+    </div>
+
+    <script>
+        var calibrationOffset = 0;
+        var invertSteering = true; 
+        var isBusyLenkung = false;
+        var isBusyAntrieb = false;
+        var pendingAngle = null; 
+
+        function updateBattery() {
+            fetch('/battery')
+                .then(r => r.json())
+                .then(d => {
+                    var el = document.getElementById('battery-display');
+                    if (d.voltage > 0) {
+                        el.innerText = d.voltage.toFixed(1) + "V (" + d.percentage + "%)";
+                    } else {
+                        el.innerText = "🔋 -- V";
+                    }
+                    if(d.percentage < 20 && d.voltage > 1) el.classList.add('alarm');
+                    else el.classList.remove('alarm');
+                }).catch(e => console.log("Bat Err"));
+        }
+        setInterval(updateBattery, 3000);
+        updateBattery();
+
+        function initSensors() {
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission().then(r => {
+                    if (r === 'granted') {
+                        window.addEventListener('deviceorientation', handleOrientation);
+                        setTimeout(setZeroPoint, 200); 
+                    } else alert("Sensor abgelehnt!");
+                }).catch(e => alert(e));
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+            }
+        }
+
+        function handleOrientation(e) {
+            var raw = (window.innerWidth > window.innerHeight) ? e.beta : e.gamma; 
+            if(raw === null) return;
+            var w = raw - calibrationOffset;
+            if(invertSteering) w = -w;
+            document.getElementById('angle-display').innerText = Math.round(w) + "°";
+            sendSteeringSmart(90 + w);
+        }
+
+        function sendSteeringSmart(angle) {
+            if (isBusyLenkung) {
+                pendingAngle = angle;
+                return;
+            }
+            isBusyLenkung = true;
+            fetch('/lenkung', {
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({winkel: angle})
+            }).then(() => {
+                isBusyLenkung = false;
+                if (pendingAngle !== null) {
+                    var a = pendingAngle;
+                    pendingAngle = null;
+                    sendSteeringSmart(a);
+                }
+            }).catch(() => { isBusyLenkung = false; });
+        }
+
+        function setZeroPoint() { }
+
+        function toggleInvert() { 
+            invertSteering = !invertSteering; 
+            var btn = document.getElementById('btn-invert');
+            btn.innerText = "Invertieren: " + (invertSteering ? "AN" : "AUS");
+            btn.style.color = invertSteering ? "red" : "white";
+        }
+
+        function drive(s) {
+            if (isBusyAntrieb) return;
+            isBusyAntrieb = true;
+            fetch('/antrieb', { 
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'}, 
+                body: JSON.stringify({speed: parseInt(s)}) 
+            }).then(() => {
+                isBusyAntrieb = false;
+            }).catch(() => { isBusyAntrieb = false; });
+        }
+
+        function confirmShutdown() {
+            if (confirm("Möchtest du das Auto wirklich ausschalten? Der Pi fährt dann herunter.")) {
+                fetch('/shutdown', { method: 'POST' })
+                    .then(() => {
+                        alert("Der Pi fährt jetzt herunter. Warte ca. 10-15 Sekunden, bis die LEDs am Pi aufhören zu flackern, bevor du den Akku trennst.");
+                    });
+            }
+        }
+
+        function toggleSettings() {
+            var s = document.getElementById('settings');
+            s.style.display = (s.style.display === 'block') ? 'none' : 'block';
+        }
+
+        function sendLenkSettings() {
+            var m = document.getElementById("slider_max").value;
+            var s = document.getElementById("slider_sens").value;
+            document.getElementById("val_max").innerText = m;
+            document.getElementById("val_sens").innerText = s;
+            fetch('/settings_lenkung', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({max: parseInt(m), sens: parseFloat(s)}) });
+        }
+
+        function sendColorSettings() {
+            var r = document.getElementById("slider_rot").value;
+            var b = document.getElementById("slider_blau").value;
+            document.getElementById("val_rot").innerText = r;
+            document.getElementById("val_blau").innerText = b;
+            fetch('/farbe_setzen', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({rot: parseFloat(r), blau: parseFloat(b)}) });
+        }
+    </script>
+</body>
+</html>
